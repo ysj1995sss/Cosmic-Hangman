@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Cosmic Hangman</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap" rel="stylesheet">
+    <style>
+        body {
+            background-color: #0f172a;
+            font-family: 'Share Tech Mono', monospace;
+            color: #e2e8f0;
+            overflow: hidden;
+            touch-action: manipulation;
+        }
+
+        /* Starfield Background */
+        .stars {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: -1;
+            background-image: 
+                radial-gradient(white, rgba(255,255,255,.2) 2px, transparent 3px),
+                radial-gradient(white, rgba(255,255,255,.15) 1px, transparent 2px),
+                radial-gradient(white, rgba(255,255,255,.1) 2px, transparent 3px);
+            background-size: 550px 550px, 350px 350px, 250px 250px;
+            background-position: 0 0, 40px 60px, 130px 270px;
+            animation: starMove 100s linear infinite;
+        }
+
+        @keyframes starMove {
+            from { background-position: 0 0, 40px 60px, 130px 270px; }
+            to { background-position: 550px 550px, 390px 410px, 680px 820px; }
+        }
+
+        /* Keyboard Keys */
+        .key {
+            background: rgba(30, 41, 59, 0.8);
+            border: 1px solid #334155;
+            border-radius: 0.5rem;
+            color: #94a3b8;
+            font-size: 1.1rem;
+            font-weight: bold;
+            text-transform: uppercase;
+            cursor: pointer;
+            transition: all 0.2s;
+            box-shadow: 0 4px 0 #0f172a;
+            user-select: none;
+        }
+
+        .key:active {
+            transform: translateY(4px);
+            box-shadow: 0 0 0 #0f172a;
+        }
+
+        .key:disabled {
+            transform: translateY(4px);
+            box-shadow: 0 0 0 #0f172a;
+            cursor: not-allowed;
+            opacity: 0.5;
+        }
+
+        .key.correct {
+            background-color: #22c55e;
+            border-color: #16a34a;
+            color: #000;
+        }
+
+        .key.wrong {
+            background-color: #ef4444;
+            border-color: #dc2626;
+            color: #000;
+        }
+
+        /* Canvas styling */
+        #hangmanCanvas {
+            background: rgba(15, 23, 42, 0.6);
+            border: 2px solid #334155;
+            border-radius: 1rem;
+            box-shadow: 0 0 20px rgba(56, 189, 248, 0.1);
+        }
+
+        /* Word Display */
+        .letter-slot {
+            border-bottom: 4px solid #38bdf8;
+            min-width: 2rem;
+            height: 3.5rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 2rem;
+            margin: 0 0.25rem;
+            text-transform: uppercase;
+            text-shadow: 0 0 10px #38bdf8;
+        }
+        
+        .letter-slot.space {
+            border-bottom: none;
+            min-width: 1rem;
+        }
+
+        /* UI Overlay */
+        .overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.95);
+            backdrop-filter: blur(4px);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 50;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        .btn {
+            background: #38bdf8;
+            color: #0f172a;
+            padding: 1rem 3rem;
+            border-radius: 0.5rem;
+            font-size: 1.5rem;
+            font-weight: bold;
+            letter-spacing: 2px;
+            margin-top: 2rem;
+            cursor: pointer;
+            transition: all 0.2s;
+            box-shadow: 0 0 20px rgba(56, 189, 248, 0.4);
+            border: none;
+        }
+
+        .btn:hover {
+            background: #7dd3fc;
+            box-shadow: 0 0 30px rgba(56, 189, 248, 0.6);
+            transform: scale(1.05);
+        }
+
+        #statusMsg {
+            min-height: 1.5em;
+            text-shadow: 0 0 5px currentColor;
+        }
+    </style>
+</head>
+<body class="h-screen flex flex-col items-center justify-center p-4">
+
+    <div class="stars"></div>
+
+    <!-- Header -->
+    <div class="w-full max-w-2xl flex justify-between items-end mb-4">
+        <div>
+            <h1 class="text-3xl md:text-4xl font-bold text-sky-400" style="text-shadow: 0 0 10px #38bdf8;">COSMIC HANGMAN</h1>
+            <p class="text-slate-400 text-sm">CATEGORY: SPACE TRAVEL</p>
+        </div>
+        <div class="text-right">
+            <p class="text-xs text-slate-500">STREAK</p>
+            <p id="streakVal" class="text-2xl text-sky-400">0</p>
+        </div>
+    </div>
+
+    <!-- Game Area -->
+    <div class="flex flex-col md:flex-row gap-6 items-center mb-6">
+        <!-- Canvas -->
+        <canvas id="hangmanCanvas" width="200" height="250"></canvas>
+
+        <!-- Word & Status -->
+        <div class="flex flex-col items-center gap-4">
+            <div id="wordDisplay" class="flex flex-wrap justify-center">
+                <!-- Letter slots injected here -->
+            </div>
+            
+            <p id="statusMsg" class="text-xl text-center text-slate-300">
+                INITIATE LAUNCH SEQUENCE...
+            </p>
+
+            <!-- Hint UI -->
+            <div class="flex flex-col items-center gap-2 w-full max-w-md h-16 justify-start">
+                <button id="hintBtn" class="text-xs bg-slate-800 hover:bg-slate-700 text-sky-400 px-3 py-1 rounded border border-slate-700 transition-colors uppercase tracking-wider shadow-lg">
+                    Request Data Packet
+                </button>
+                <p id="hintText" class="text-sky-300 text-sm italic text-center opacity-0 transition-opacity duration-500">
+                    <!-- Hint goes here -->
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Keyboard -->
+    <div id="keyboard" class="grid grid-cols-7 md:grid-cols-10 gap-2 max-w-3xl w-full p-2">
+        <!-- Keys injected here -->
+    </div>
+
+    <!-- Start/Reset Screen -->
+    <div id="startScreen" class="overlay">
+        <div class="text-6xl mb-4 animate-pulse">🚀</div>
+        <h1 class="text-5xl mb-4 text-center text-sky-400">READY PILOT?</h1>
+        <p class="text-slate-400 mb-8 text-center max-w-md px-4">
+            Guess the space-related word before your life support runs out.
+        </p>
+        <button id="startBtn" class="btn">ENGAGE</button>
+    </div>
+
+    <!-- Game Over Screen -->
+    <div id="endScreen" class="overlay hidden">
+        <div id="endIcon" class="text-6xl mb-4">💀</div>
+        <h1 id="endTitle" class="text-5xl mb-2 text-center">MISSION FAILED</h1>
+        <p class="text-slate-400 text-xl mb-4">The word was:</p>
+        <p id="revealWord" class="text-4xl text-sky-400 mb-8 font-bold tracking-widest">WORD</p>
+        <button id="restartBtn" class="btn">RETRY MISSION</button>
+    </div>
+
+    <script>
+        // --- Audio System ---
+        const AudioSys = {
+            ctx: null,
+            init: function() {
+                window.AudioContext = window.AudioContext || window.webkitAudioContext;
+                this.ctx = new AudioContext();
+            },
+            playTone: function(freq, type, duration, vol=0.1) {
+                if (!this.ctx) return;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+                gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start();
+                osc.stop(this.ctx.currentTime + duration);
+            },
+            click: function() {
+                this.playTone(800, 'sine', 0.05, 0.05);
+            },
+            correct: function() {
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                this.playTone(1200, 'sine', 0.1, 0.1);
+                setTimeout(() => this.playTone(1800, 'sine', 0.2, 0.1), 100);
+            },
+            wrong: function() {
+                if (!this.ctx) return;
+                this.playTone(150, 'sawtooth', 0.3, 0.1);
+            },
+            win: function() {
+                if (!this.ctx) return;
+                [440, 554, 659, 880].forEach((f, i) => {
+                    setTimeout(() => this.playTone(f, 'square', 0.2, 0.1), i * 100);
+                });
+            },
+            lose: function() {
+                if (!this.ctx) return;
+                this.playTone(200, 'sawtooth', 0.5, 0.1);
+                setTimeout(() => this.playTone(150, 'sawtooth', 0.8, 0.1), 400);
+            },
+            hint: function() {
+                 this.playTone(600, 'sine', 0.1, 0.05);
+                 setTimeout(() => this.playTone(800, 'sine', 0.3, 0.05), 100);
+            }
+        };
+
+        // --- Game Data (Words + Hints) ---
+        const wordList = [
+            { word: "ORBIT", hint: "A curved path around a star or planet" },
+            { word: "GALAXY", hint: "A massive system of stars, gas, and dust" },
+            { word: "COMET", hint: "An icy celestial body with a tail" },
+            { word: "ASTEROID", hint: "A small rocky body orbiting the sun" },
+            { word: "NEBULA", hint: "A giant cloud of dust and gas in space" },
+            { word: "GRAVITY", hint: "The force that attracts a body toward the center of the earth" },
+            { word: "ROCKET", hint: "A vehicle used to launch spacecraft" },
+            { word: "LAUNCH", hint: "The act of sending a spacecraft into the sky" },
+            { word: "LUNAR", hint: "Relating to the moon" },
+            { word: "SOLAR", hint: "Relating to the sun" },
+            { word: "PLANET", hint: "A celestial body orbiting a star" },
+            { word: "STAR", hint: "A fixed luminous point in the night sky" },
+            { word: "UNIVERSE", hint: "All existing matter and space considered as a whole" },
+            { word: "COSMOS", hint: "The universe seen as a well-ordered whole" },
+            { word: "ALIEN", hint: "Extraterrestrial life" },
+            { word: "SAUCER", hint: "A disc-shaped flying craft" },
+            { word: "CRATER", hint: "A bowl-shaped cavity on the surface of a planet" },
+            { word: "ECLIPSE", hint: "An obscuring of the light from one celestial body" },
+            { word: "HORIZON", hint: "The line at which the earth's surface and the sky appear to meet" },
+            { word: "METEOR", hint: "A small body of matter from outer space (shooting star)" },
+            { word: "QUASAR", hint: "A massive and extremely remote celestial object" },
+            { word: "PULSAR", hint: "A celestial object that emits regular pulses of radio waves" },
+            { word: "VOID", hint: "Completely empty space" },
+            { word: "ABYSS", hint: "A deep or bottomless chasm" },
+            { word: "STATION", hint: "A large artificial satellite used as a base" },
+            { word: "SHUTTLE", hint: "A reusable spacecraft" },
+            { word: "ROVER", hint: "A vehicle for exploring the surface of an extraterrestrial body" },
+            { word: "LANDER", hint: "A spacecraft designed to land on a planet's surface" },
+            { word: "PROBE", hint: "An unmanned exploratory spacecraft" },
+            { word: "TELESCOPE", hint: "An optical instrument to make distant objects appear nearer" },
+            { word: "ZODIAC", hint: "A belt of the heavens" },
+            { word: "ZENITH", hint: "The time at which something is most powerful or successful" },
+            { word: "APOLLO", hint: "Famous NASA program that landed humans on the Moon" },
+            { word: "SPUTNIK", hint: "The first artificial Earth satellite" },
+            { word: "VOYAGER", hint: "Space probes sent to study the outer planets" },
+            { word: "MARS", hint: "The Red Planet" },
+            { word: "VENUS", hint: "Earth's 'sister' planet, known for heat" },
+            { word: "SATURN", hint: "Planet famous for its extensive ring system" },
+            { word: "JUPITER", hint: "The largest planet in the solar system" },
+            { word: "PLUTO", hint: "A dwarf planet in the Kuiper belt" },
+            { word: "TITAN", hint: "Saturn's largest moon" },
+            { word: "EUROPA", hint: "Jupiter's moon, believed to have a subsurface ocean" },
+            { word: "PHOBOS", hint: "The larger of Mars' two moons" },
+            { word: "DEIMOS", hint: "The smaller of Mars' two moons" },
+            { word: "SATELLITE", hint: "An artificial body placed in orbit" }
+        ];
+
+        // --- Game State ---
+        let targetWord = "";
+        let currentHint = "";
+        let guessedLetters = new Set();
+        let wrongGuesses = 0;
+        const maxLives = 6;
+        let streak = 0;
+        let gameActive = false;
+
+        // --- Elements ---
+        const canvas = document.getElementById('hangmanCanvas');
+        const ctx = canvas.getContext('2d');
+        const wordDisplay = document.getElementById('wordDisplay');
+        const keyboard = document.getElementById('keyboard');
+        const statusMsg = document.getElementById('statusMsg');
+        const streakVal = document.getElementById('streakVal');
+        const hintBtn = document.getElementById('hintBtn');
+        const hintText = document.getElementById('hintText');
+        
+        const startScreen = document.getElementById('startScreen');
+        const endScreen = document.getElementById('endScreen');
+        const endTitle = document.getElementById('endTitle');
+        const endIcon = document.getElementById('endIcon');
+        const revealWord = document.getElementById('revealWord');
+        
+        const startBtn = document.getElementById('startBtn');
+        const restartBtn = document.getElementById('restartBtn');
+
+        // --- Drawing Functions ---
+        function clearCanvas() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.strokeStyle = '#38bdf8'; // Sky blue neon
+            ctx.lineWidth = 3;
+            ctx.lineCap = 'round';
+            ctx.shadowBlur = 10;
+            ctx.shadowColor = '#38bdf8';
+        }
+
+        function drawGallows() {
+            ctx.beginPath();
+            // Base
+            ctx.moveTo(20, 230);
+            ctx.lineTo(180, 230);
+            // Pole
+            ctx.moveTo(50, 230);
+            ctx.lineTo(50, 20);
+            // Top
+            ctx.moveTo(50, 20);
+            ctx.lineTo(130, 20);
+            // Rope
+            ctx.moveTo(130, 20);
+            ctx.lineTo(130, 50);
+            ctx.stroke();
+        }
+
+        function drawPart(part) {
+            ctx.beginPath();
+            switch(part) {
+                case 1: // Head (Helmet)
+                    ctx.arc(130, 70, 20, 0, Math.PI * 2);
+                    break;
+                case 2: // Body
+                    ctx.moveTo(130, 90);
+                    ctx.lineTo(130, 160);
+                    break;
+                case 3: // Left Arm
+                    ctx.moveTo(130, 100);
+                    ctx.lineTo(100, 130);
+                    break;
+                case 4: // Right Arm
+                    ctx.moveTo(130, 100);
+                    ctx.lineTo(160, 130);
+                    break;
+                case 5: // Left Leg
+                    ctx.moveTo(130, 160);
+                    ctx.lineTo(100, 200);
+                    break;
+                case 6: // Right Leg
+                    ctx.moveTo(130, 160);
+                    ctx.lineTo(160, 200);
+                    break;
+            }
+            ctx.stroke();
+        }
+
+        // --- Logic ---
+        function initGame() {
+            AudioSys.init();
+            AudioSys.ctx.resume();
+            
+            // Select random word object
+            const selection = wordList[Math.floor(Math.random() * wordList.length)];
+            targetWord = selection.word;
+            currentHint = selection.hint;
+            
+            guessedLetters.clear();
+            wrongGuesses = 0;
+            gameActive = true;
+            
+            // UI Reset
+            startScreen.classList.add('hidden');
+            endScreen.classList.add('hidden');
+            statusMsg.innerText = "GUESS THE WORD";
+            statusMsg.className = "text-xl text-center text-slate-300";
+            
+            // Hint Reset
+            hintText.innerText = currentHint;
+            hintText.classList.add('opacity-0');
+            hintBtn.disabled = false;
+            hintBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+            
+            // Canvas Reset
+            clearCanvas();
+            drawGallows();
+            
+            // Render
+            renderWord();
+            renderKeyboard();
+        }
+
+        function revealHint() {
+            if(!gameActive) return;
+            hintText.classList.remove('opacity-0');
+            hintBtn.disabled = true;
+            hintBtn.classList.add('opacity-50', 'cursor-not-allowed');
+            AudioSys.hint();
+        }
+
+        function renderWord() {
+            wordDisplay.innerHTML = '';
+            let won = true;
+            
+            for (let char of targetWord) {
+                const slot = document.createElement('div');
+                slot.className = 'letter-slot';
+                
+                if (guessedLetters.has(char)) {
+                    slot.innerText = char;
+                } else {
+                    slot.innerText = '';
+                    won = false;
+                }
+                wordDisplay.appendChild(slot);
+            }
+
+            if (won && gameActive) {
+                endGame(true);
+            }
+        }
+
+        function renderKeyboard() {
+            keyboard.innerHTML = '';
+            const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+            
+            for (let char of letters) {
+                const btn = document.createElement('button');
+                btn.className = 'key';
+                btn.innerText = char;
+                
+                if (guessedLetters.has(char)) {
+                    btn.disabled = true;
+                    if (targetWord.includes(char)) {
+                        btn.classList.add('correct');
+                    } else {
+                        btn.classList.add('wrong');
+                    }
+                }
+                
+                btn.onclick = () => handleGuess(char);
+                keyboard.appendChild(btn);
+            }
+        }
+
+        function handleGuess(char) {
+            if (!gameActive || guessedLetters.has(char)) return;
+            
+            guessedLetters.add(char);
+            AudioSys.click();
+
+            if (targetWord.includes(char)) {
+                statusMsg.innerText = "MATCH CONFIRMED";
+                statusMsg.className = "text-xl text-center text-green-400";
+                AudioSys.correct();
+            } else {
+                wrongGuesses++;
+                statusMsg.innerText = `ERROR! INTEGRITY: ${maxLives - wrongGuesses}/${maxLives}`;
+                statusMsg.className = "text-xl text-center text-red-400";
+                AudioSys.wrong();
+                drawPart(wrongGuesses);
+                
+                if (wrongGuesses >= maxLives) {
+                    endGame(false);
+                }
+            }
+            
+            renderWord();
+            renderKeyboard();
+        }
+
+        function endGame(win) {
+            gameActive = false;
+            revealWord.innerText = targetWord;
+            
+            if (win) {
+                streak++;
+                streakVal.innerText = streak;
+                endTitle.innerText = "MISSION SUCCESS";
+                endTitle.className = "text-5xl mb-2 text-center text-green-400";
+                endIcon.innerText = "🌟";
+                AudioSys.win();
+            } else {
+                streak = 0;
+                streakVal.innerText = streak;
+                endTitle.innerText = "MISSION FAILED";
+                endTitle.className = "text-5xl mb-2 text-center text-red-500";
+                endIcon.innerText = "💀";
+                AudioSys.lose();
+            }
+            
+            setTimeout(() => {
+                endScreen.classList.remove('hidden');
+            }, 1000);
+        }
+
+        // --- Inputs ---
+        window.addEventListener('keydown', (e) => {
+            if (!gameActive) return;
+            const char = e.key.toUpperCase();
+            if (char >= 'A' && char <= 'Z' && char.length === 1) {
+                handleGuess(char);
+            }
+        });
+
+        startBtn.addEventListener('click', initGame);
+        restartBtn.addEventListener('click', initGame);
+        hintBtn.addEventListener('click', revealHint);
+
+        // Initial Canvas Paint
+        clearCanvas();
+        drawGallows();
+
+    </script>
+</body>
+</html>
